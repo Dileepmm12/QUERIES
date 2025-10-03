@@ -1,0 +1,58 @@
+-- =========================
+-- AGENT TAKEOVERS TABLE
+-- =========================
+
+CREATE TABLE agent_takeovers (
+    takeover_id BIGSERIAL PRIMARY KEY,
+    conversation_id BIGINT NOT NULL REFERENCES conversations(conversation_id) ON DELETE CASCADE,
+    from_agent BIGINT REFERENCES agents(agent_id),
+    to_agent BIGINT NOT NULL REFERENCES agents(agent_id),
+    takeover_time TIMESTAMPTZ DEFAULT NOW()
+);
+
+CREATE INDEX idx_takeovers_conv ON agent_takeovers(conversation_id);
+
+
+-- =========================
+-- CONVERSATIONS TABLE
+-- =========================
+
+CREATE TABLE conversations (
+    conversation_id BIGSERIAL PRIMARY KEY,
+    customer_id BIGINT NOT NULL REFERENCES customers(customer_id),
+    status VARCHAR(20) NOT NULL DEFAULT 'active'
+        CHECK (status IN ('active', 'archived', 'closed')),
+    started_at TIMESTAMPTZ DEFAULT NOW(),
+    ended_at TIMESTAMPTZ,
+    
+);
+
+CREATE INDEX idx_conversations_status 
+    ON conversations(status);
+
+CREATE INDEX idx_conversations_customer 
+    ON conversations(customer_id);
+
+
+-- =========================
+-- MESSAGES TABLE (Partitioned by Month)
+-- =========================
+
+CREATE TABLE messages (
+    message_id BIGSERIAL,
+    conversation_id BIGINT NOT NULL REFERENCES conversations(conversation_id) ON DELETE CASCADE,
+    sender_type VARCHAR(20) NOT NULL CHECK (sender_type IN ('customer', 'agent')),
+    sender_id BIGINT NOT NULL,
+    content TEXT NOT NULL,
+    message_type VARCHAR(20) NOT NULL DEFAULT 'text'
+        CHECK (message_type IN ('text', 'image', 'file', 'system')),
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    PRIMARY KEY (message_id, created_at)
+) PARTITION BY RANGE (created_at);
+
+-- Example Monthly Partition
+-- (Create one partition for each month you expect messages)
+CREATE TABLE messages_2025_09 PARTITION OF messages
+FOR VALUES FROM ('2025-09-01') TO ('2025-10-01');
+
+
